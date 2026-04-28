@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ACWA Power | Global HSSE Scorecard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: { extend: { colors: { darkbg: '#0f172a', darkcard: '#1e293b' } } }
+        }
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+        body { font-family: 'Inter', sans-serif; transition: background-color 0.3s, color 0.3s; }
+        
+        .editable-number { cursor: text; transition: color 0.2s; position: relative; }
+        .editable-number:hover { color: #3b82f6 !important; }
+        .editable-text { cursor: text; transition: color 0.2s; }
+        .editable-text:hover { color: #3b82f6 !important; text-decoration: underline; }
+        .zone-status { cursor: pointer; transition: filter 0.2s; }
+        .zone-status:hover { filter: brightness(1.1); }
+        .task-item { transition: all 0.2s; border-left: 3px solid transparent; }
+        .task-item:hover { background-color: rgba(59, 130, 246, 0.05); }
+        .log-entry { animation: slideIn 0.3s ease-out; }
+        
+        /* Auth Screen Shake Animation */
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-5px); }
+            50% { transform: translateX(5px); }
+            75% { transform: translateX(-5px); }
+        }
+        .shake { animation: shake 0.4s ease-in-out; }
+
+        @keyframes slideIn { from { opacity: 0; transform: translateX(-10px); } to { opacity: 1; transform: translateX(0); } }
+        @media print { .no-print { display: none !important; } .dark { background: white; color: black; } }
+        .custom-scrollbar::-webkit-scrollbar { width: 4px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 dark:bg-darkbg dark:text-slate-100 custom-scrollbar">
+
+    <div id="auth-screen" class="fixed inset-0 z-[9999] bg-slate-900 flex flex-col items-center justify-center transition-opacity duration-500">
+        <div class="bg-slate-800 p-8 rounded-2xl shadow-2xl w-full max-w-sm border border-slate-700 relative overflow-hidden">
+            <div class="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-blue-500 to-indigo-500"></div>
+            <div class="text-center mb-8">
+                <div class="inline-flex items-center justify-center w-16 h-16 rounded-full bg-slate-700/50 text-indigo-400 mb-4 shadow-inner border border-slate-600">
+                    <i class="fas fa-lock fa-2xl"></i>
+                </div>
+                <h2 class="text-2xl font-black text-white tracking-tight">ACWA Power</h2>
+                <p class="text-xs text-slate-400 font-bold tracking-widest uppercase mt-1">Authorized Personnel Only</p>
+            </div>
+            
+            <form onsubmit="handleLogin(event)" id="login-form">
+                <div class="mb-6 relative">
+                    <input type="password" id="pass-input" placeholder="Enter Access Code" required
+                           class="w-full bg-slate-900/50 border border-slate-600 text-white rounded-lg px-4 py-3 pl-10 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition placeholder-slate-500 font-mono">
+                    <i class="fas fa-key absolute left-3.5 top-3.5 text-slate-500"></i>
+                </div>
+                <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-3 px-4 rounded-lg transition duration-200 shadow-lg shadow-indigo-500/30">
+                    Access Dashboard <i class="fas fa-arrow-right ml-2"></i>
+                </button>
+                <p id="auth-error" class="text-red-400 text-xs font-bold text-center mt-4 hidden"><i class="fas fa-exclamation-triangle mr-1"></i> Access Denied. Invalid Code.</p>
+            </form>
+        </div>
+        <p class="text-slate-600 text-[10px] mt-8 uppercase tracking-widest font-bold">HSE Master Panel &copy; 2026</p>
+    </div>
+
+    <div id="app-content" style="display: none;">
+        
+        <header class="bg-white dark:bg-darkcard border-b border-slate-200 dark:border-slate-700 sticky top-0 z-50 shadow-sm transition-colors">
+            <div class="max-w-[100rem] mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <div class="bg-gradient-to-r from-blue-600 to-indigo-600 text-white p-2.5 rounded-lg shadow-md">
+                        <i class="fas fa-chart-line fa-lg"></i>
+                    </div>
+                    <div>
+                        <h1 class="font-extrabold text-xl leading-tight tracking-tight">ACWA Power</h1>
+                        <p class="text-[11px] text-slate-500 dark:text-slate-400 font-bold tracking-widest uppercase">Global HSSE Scorecard 2.0</p>
+                    </div>
+                </div>
+                <div class="flex gap-4 items-center">
+                    <div class="hidden md:flex flex-col text-right border-r pr-4 border-slate-200 dark:border-slate-700">
+                        <p id="liveClock" class="font-mono font-bold text-blue-600 dark:text-blue-400 text-sm leading-none">00:00:00</p>
+                        <p id="liveDate" class="text-[10px] text-slate-400 font-bold uppercase tracking-wider mt-1">Date</p>
+                    </div>
+                    <button onclick="toggleTheme()" class="no-print p-2 text-slate-400 hover:text-yellow-500 transition" title="Toggle Theme"><i id="themeIcon" class="fas fa-moon fa-lg"></i></button>
+                    <button onclick="lockScreen()" class="no-print p-2 text-slate-400 hover:text-red-500 transition" title="Lock Screen"><i class="fas fa-lock fa-lg"></i></button>
+                    <button onclick="window.print()" class="no-print p-2 text-slate-400 hover:text-blue-600 transition" title="Print/PDF"><i class="fas fa-print fa-lg"></i></button>
+                    <div class="w-10 h-10 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-full flex items-center justify-center font-bold border border-slate-200 dark:border-slate-600 shadow-inner">SM</div>
+                </div>
+            </div>
+        </header>
+
+        <main class="max-w-[100rem] mx-auto px-4 sm:px-6 lg:px-8 py-8">
+            <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4 mb-8">
+                <div class="bg-white dark:bg-darkcard p-5 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 border-b-4 border-b-indigo-500">
+                    <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">GH2 Scorecard</p>
+                    <div class="flex items-center justify-between mt-2">
+                        <span class="text-4xl font-black tracking-tighter editable-number text-indigo-600 dark:text-indigo-400" onclick="editGH2()" id="kpi-gh2">0.8</span>
+                        <i class="fas fa-trophy text-indigo-500/20 text-4xl"></i>
+                    </div>
+                    <p class="text-[9px] font-bold text-slate-400 mt-2">Target: 0.8</p>
+                </div>
+                
+                <div class="bg-white dark:bg-darkcard p-5 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 border-b-4 border-b-blue-500 relative group">
+                    <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">HSE Observations</p>
+                    <div class="flex items-center justify-between mt-2">
+                        <span class="text-4xl font-black tracking-tighter" id="kpi-obs">0</span>
+                        <i class="fas fa-eye text-blue-500/20 text-4xl"></i>
+                    </div>
+                    <p class="text-[9px] font-bold text-slate-400 mt-2">Target: 1/emp/month</p>
+                </div>
+
+                <div class="bg-white dark:bg-darkcard p-5 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 border-b-4 border-b-teal-500 relative group">
+                    <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">MSW Records</p>
+                    <div class="flex items-center justify-between mt-2">
+                        <span class="text-4xl font-black tracking-tighter" id="kpi-msw">0</span>
+                        <i class="fas fa-shoe-prints text-teal-500/20 text-4xl"></i>
+                    </div>
+                    <p class="text-[9px] font-bold text-slate-400 mt-2">Target: 2/month (Sup+)</p>
+                </div>
+
+                <div class="bg-white dark:bg-darkcard p-5 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 border-b-4 border-b-purple-500 relative group">
+                    <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">PTW Inspections</p>
+                    <div class="flex items-center justify-between mt-2">
+                        <span class="text-4xl font-black tracking-tighter" id="kpi-ptwins">0</span>
+                        <i class="fas fa-clipboard-check text-purple-500/20 text-4xl"></i>
+                    </div>
+                    <p class="text-[9px] font-bold text-slate-400 mt-2">Target: 3/month (HSE)</p>
+                </div>
+
+                <div class="bg-white dark:bg-darkcard p-5 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 border-b-4 border-b-red-500 relative group">
+                    <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Action Items Pending</p>
+                    <div class="flex items-center justify-between mt-2">
+                        <span class="text-4xl font-black tracking-tighter" id="kpi-actions">0</span>
+                        <i class="fas fa-exclamation-circle text-red-500/20 text-4xl"></i>
+                    </div>
+                    <p class="text-[9px] font-bold text-red-400 mt-2">Target: ZERO</p>
+                </div>
+
+                <div class="bg-white dark:bg-darkcard p-5 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 border-b-4 border-b-orange-500 relative group">
+                    <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Near Misses</p>
+                    <div class="flex items-center justify-between mt-2">
+                        <span class="text-4xl font-black tracking-tighter" id="kpi-nearmiss">0</span>
+                        <i class="fas fa-bolt text-orange-500/20 text-4xl"></i>
+                    </div>
+                    <p class="text-[9px] font-bold text-slate-400 mt-2">Target: >4 per year</p>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+                
+                <div class="lg:col-span-2 flex flex-col gap-6">
+                    <div class="bg-white dark:bg-darkcard border border-slate-200 dark:border-slate-700 rounded-2xl p-6 shadow-sm">
+                        <h3 class="font-bold mb-4 flex justify-between items-center dark:text-white">Monthly HSE Trends</h3>
+                        <div class="h-[250px] w-full relative"><canvas id="trendChart"></canvas></div>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div class="bg-white dark:bg-darkcard border border-slate-200 dark:border-slate-700 rounded-2xl p-5 shadow-sm">
+                            <h3 class="font-bold text-sm text-slate-500 dark:text-slate-400 uppercase tracking-widest mb-4"><i class="fas fa-industry mr-2"></i>Editable Zones</h3>
+                            <div class="space-y-3" id="zonesContainer"></div>
+                        </div>
+
+                        <div class="bg-white dark:bg-darkcard border border-slate-200 dark:border-slate-700 rounded-2xl p-5 shadow-sm">
+                            <h3 class="font-bold text-sm text-slate-500 dark:text-slate-400 uppercase tracking-widest mb-4"><i class="fas fa-cogs mr-2"></i>Critical PM</h3>
+                            <div class="flex justify-between items-center p-3 bg-slate-50 dark:bg-slate-800 rounded-xl mb-3">
+                                <span class="text-sm font-semibold dark:text-slate-300"><i class="fas fa-shield-alt text-green-500 mr-2"></i>Safety Critical PM</span>
+                                <span class="font-bold text-green-600 dark:text-green-400"><span class="editable-number" onclick="editEnv('pm', 'PM Compliance %')" id="env-pm">100</span>%</span>
+                            </div>
+                            <div class="flex justify-between items-center p-3 bg-slate-50 dark:bg-slate-800 rounded-xl mb-3">
+                                <span class="text-sm font-semibold dark:text-slate-300"><i class="fas fa-users text-blue-500 mr-2"></i>Man-Hours</span>
+                                <span class="font-bold text-blue-600 dark:text-blue-400"><span class="editable-number" onclick="editEnv('manhours', 'Total Man-Hours')" id="env-manhours">4500</span></span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="bg-white dark:bg-darkcard border border-slate-200 dark:border-slate-700 rounded-2xl p-5 shadow-sm flex-1 flex flex-col no-print max-h-[600px]">
+                    <h3 class="font-bold dark:text-white mb-3 border-b border-slate-100 dark:border-slate-700 pb-2 flex justify-between items-center">
+                        <span><i class="fas fa-history text-slate-400 mr-2"></i>Activity Log</span>
+                        <button onclick="resetData()" class="text-[10px] text-red-500 uppercase font-bold hover:underline">Reset All Data</button>
+                    </h3>
+                    <div id="logContainer" class="flex-1 overflow-y-auto space-y-3 pr-2 custom-scrollbar"></div>
+                    <form onsubmit="addCustomLog(event)" class="mt-3 flex gap-2 border-t border-slate-100 dark:border-slate-700 pt-3">
+                        <input type="text" id="newLogText" placeholder="Write custom log..." required class="flex-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-slate-400 text-slate-800 dark:text-slate-100">
+                        <button type="submit" class="bg-slate-600 hover:bg-slate-700 text-white px-3 py-2 rounded-lg text-sm font-bold transition"><i class="fas fa-paper-plane"></i></button>
+                    </form>
+                </div>
+            </div>
+
+            <h2 class="text-lg font-bold mb-4 dark:text-white"><i class="fas fa-list-check mr-2 text-slate-400"></i>HSE Trackers & Records</h2>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8 no-print">
+                <div class="bg-white dark:bg-darkcard border border-slate-200 dark:border-slate-700 rounded-2xl p-5 shadow-sm flex flex-col max-h-[260px]">
+                    <div class="flex justify-between items-center mb-3">
+                        <h3 class="font-bold text-sm dark:text-white"><i class="fas fa-eye text-blue-500 mr-2"></i>Observations</h3>
+                        <span class="text-[10px] bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 px-2 py-1 rounded font-bold border border-blue-200 dark:border-blue-800" id="count-obs">0</span>
+                    </div>
+                    <div class="flex-1 overflow-y-auto pr-1 custom-scrollbar" id="list-obs"></div>
+                    <form onsubmit="addItem(event, 'obs')" class="mt-3 flex gap-2 border-t border-slate-100 dark:border-slate-700 pt-3">
+                        <input type="text" id="new-obs" placeholder="Log observation..." required class="flex-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500 text-slate-800 dark:text-slate-100">
+                        <button type="submit" class="bg-blue-500 hover:bg-blue-600 text-white px-2.5 py-1.5 rounded-lg text-xs font-bold transition"><i class="fas fa-plus"></i></button>
+                    </form>
+                </div>
+
+                <div class="bg-white dark:bg-darkcard border border-slate-200 dark:border-slate-700 rounded-2xl p-5 shadow-sm flex flex-col max-h-[260px]">
+                    <div class="flex justify-between items-center mb-3">
+                        <h3 class="font-bold text-sm dark:text-white"><i class="fas fa-shoe-prints text-teal-500 mr-2"></i>MSW Walkthroughs</h3>
+                        <span class="text-[10px] bg-teal-50 dark:bg-teal-900/30 text-teal-600 dark:text-teal-400 px-2 py-1 rounded font-bold border border-teal-200 dark:border-teal-800" id="count-msw">0</span>
+                    </div>
+                    <div class="flex-1 overflow-y-auto pr-1 custom-scrollbar" id="list-msw"></div>
+                    <form onsubmit="addItem(event, 'msw')" class="mt-3 flex gap-2 border-t border-slate-100 dark:border-slate-700 pt-3">
+                        <input type="text" id="new-msw" placeholder="Log MSW..." required class="flex-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-teal-500 text-slate-800 dark:text-slate-100">
+                        <button type="submit" class="bg-teal-500 hover:bg-teal-600 text-white px-2.5 py-1.5 rounded-lg text-xs font-bold transition"><i class="fas fa-plus"></i></button>
+                    </form>
+                </div>
+
+                <div class="bg-white dark:bg-darkcard border border-slate-200 dark:border-slate-700 rounded-2xl p-5 shadow-sm flex flex-col max-h-[260px]">
+                    <div class="flex justify-between items-center mb-3">
+                        <h3 class="font-bold text-sm dark:text-white"><i class="fas fa-clipboard-check text-purple-500 mr-2"></i>PTW Inspections</h3>
+                        <span class="text-[10px] bg-purple-50 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400 px-2 py-1 rounded font-bold border border-purple-200 dark:border-purple-800" id="count-ptwins">0</span>
+                    </div>
+                    <div class="flex-1 overflow-y-auto pr-1 custom-scrollbar" id="list-ptwins"></div>
+                    <form onsubmit="addItem(event, 'ptwins')" class="mt-3 flex gap-2 border-t border-slate-100 dark:border-slate-700 pt-3">
+                        <input type="text" id="new-ptwins" placeholder="Log PTW Inspection..." required class="flex-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-purple-500 text-slate-800 dark:text-slate-100">
+                        <button type="submit" class="bg-purple-600 hover:bg-purple-700 text-white px-2.5 py-1.5 rounded-lg text-xs font-bold transition"><i class="fas fa-plus"></i></button>
+                    </form>
+                </div>
+
+                <div class="bg-white dark:bg-darkcard border border-slate-200 dark:border-slate-700 rounded-2xl p-5 shadow-sm flex flex-col max-h-[260px]">
+                    <div class="flex justify-between items-center mb-3">
+                        <h3 class="font-bold text-sm dark:text-white"><i class="fas fa-exclamation-circle text-red-500 mr-2"></i>Action Items / Cases</h3>
+                        <span class="text-[10px] bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-400 px-2 py-1 rounded font-bold border border-red-200 dark:border-red-800" id="count-actions">0</span>
+                    </div>
+                    <div class="flex-1 overflow-y-auto pr-1 custom-scrollbar" id="list-actions"></div>
+                    <form onsubmit="addItem(event, 'actions')" class="mt-3 flex gap-2 border-t border-slate-100 dark:border-slate-700 pt-3">
+                        <input type="text" id="new-actions" placeholder="New pending action..." required class="flex-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-red-500 text-slate-800 dark:text-slate-100">
+                        <button type="submit" class="bg-red-500 hover:bg-red-600 text-white px-2.5 py-1.5 rounded-lg text-xs font-bold transition"><i class="fas fa-plus"></i></button>
+                    </form>
+                </div>
+
+                <div class="bg-white dark:bg-darkcard border border-slate-200 dark:border-slate-700 rounded-2xl p-5 shadow-sm flex flex-col max-h-[260px]">
+                    <div class="flex justify-between items-center mb-3">
+                        <h3 class="font-bold text-sm dark:text-white"><i class="fas fa-bolt text-orange-500 mr-2"></i>Near Misses</h3>
+                        <span class="text-[10px] bg-orange-50 dark:bg-orange-900/30 text-orange-600 dark:text-orange-400 px-2 py-1 rounded font-bold border border-orange-200 dark:border-orange-800" id="count-nearmiss">0</span>
+                    </div>
+                    <div class="flex-1 overflow-y-auto pr-1 custom-scrollbar" id="list-nearmiss"></div>
+                    <form onsubmit="addItem(event, 'nearmiss')" class="mt-3 flex gap-2 border-t border-slate-100 dark:border-slate-700 pt-3">
+                        <input type="text" id="new-nearmiss" placeholder="Log near miss..." required class="flex-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-orange-500 text-slate-800 dark:text-slate-100">
+                        <button type="submit" class="bg-orange-500 hover:bg-orange-600 text-white px-2.5 py-1.5 rounded-lg text-xs font-bold transition"><i class="fas fa-plus"></i></button>
+                    </form>
+                </div>
+
+                <div class="bg-white dark:bg-darkcard border border-slate-200 dark:border-slate-700 rounded-2xl p-5 shadow-sm flex flex-col max-h-[260px]">
+                    <div class="flex justify-between items-center mb-3">
+                        <h3 class="font-bold text-sm dark:text-white"><i class="fas fa-folder-open text-yellow-500 mr-2"></i>PSSR P-1 Open</h3>
+                        <span class="text-[10px] bg-yellow-50 dark:bg-yellow-900/30 text-yellow-600 dark:text-yellow-400 px-2 py-1 rounded font-bold border border-yellow-200 dark:border-yellow-800" id="count-pssr">0</span>
+                    </div>
+                    <div class="flex-1 overflow-y-auto pr-1 custom-scrollbar" id="list-pssr"></div>
+                    <form onsubmit="addItem(event, 'pssr')" class="mt-3 flex gap-2 border-t border-slate-100 dark:border-slate-700 pt-3">
+                        <input type="text" id="new-pssr" placeholder="Log PSSR issue..." required class="flex-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-yellow-500 text-slate-800 dark:text-slate-100">
+                        <button type="submit" class="bg-yellow-500 hover:bg-yellow-600 text-white px-2.5 py-1.5 rounded-lg text-xs font-bold transition"><i class="fas fa-plus"></i></button>
+                    </form>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        // === AUTHENTICATION LOGIC ===
+        const SECRET_PASS = "acwa2026"; // <-- ИЗМЕНИ ПАРОЛЬ ЗДЕСЬ
+
+        // Проверяем сессию при загрузке
+        if(sessionStorage.getItem('acwa_unlocked') === 'true') {
+            document.getElementById('auth-screen').style.display = 'none';
+            document.getElementById('app-content').style.display = 'block';
+        }
+
+        function handleLogin(e) {
+            e.preventDefault();
+            const input = document.getElementById('pass-input').value;
+            const form = document.getElementById('login-form');
+            const err = document.getElementById('auth-error');
+
+            if(input === SECRET_PASS) {
+                sessionStorage.setItem('acwa_unlocked', 'true');
+                document.getElementById('auth-screen').style.opacity = '0';
+                setTimeout(() => {
+                    document.getElementById('auth-screen').style.display = 'none';
+                    document.getElementById('app-content').style.display = 'block';
+                    // Обновляем график после показа экрана
+                    if(window.myChart) myChart.update();
+                }, 500);
+            } else {
+                err.classList.remove('hidden');
+                form.classList.add('shake');
+                setTimeout(() => form.classList.remove('shake'), 400);
+                setTimeout(() => err.classList.add('hidden'), 3000);
+                document.getElementById('pass-input').value = '';
+            }
+        }
+
+        // Кнопка принудительной блокировки в меню
+        function lockScreen() {
+            sessionStorage.removeItem('acwa_unlocked');
+            location.reload();
+        }
+
+        // === Clock & Date ===
+        function updateClock() {
+            const now = new Date();
+            document.getElementById('liveClock').innerText = now.toLocaleTimeString('en-US', { hour12: false });
+            document.getElementById('liveDate').innerText = now.toLocaleDateString('en-US', { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' });
+        }
+        setInterval(updateClock, 1000); updateClock();
+
+        // === State Management ===
+        const storageKey = 'acwa_hse_locked_v2';
+        const currentMonth = new Date().getMonth();
+        
+        let defaultData = {
+            theme: 'light',
+            gh2Score: 0.8,
+            env: { pm: 100, manhours: 4500 },
+            zones: [
+                { id: 'z1', name: 'Construction Area', status: 0 }, 
+                { id: 'z2', name: 'Processing Area', status: 0 },
+                { id: 'z3', name: 'Logistics Area', status: 0 }
+            ],
+            lists: {
+                obs: [ { id: 11, text: "Housekeeping needed", status: 1 } ],
+                msw: [ { id: 22, text: "Site walk by Plant Manager", status: 1 } ],
+                ptwins: [ { id: 33, text: "Confined Space PTW check", status: 1 } ],
+                actions: [ { id: 44, text: "Replace faulty harness", status: 0 } ],
+                nearmiss: [ { id: 55, text: "Dropped object Near Miss", status: 0 } ],
+                pssr: [ { id: 66, text: "Valve tag missing", status: 0 } ]
+            },
+            chart: {
+                obs: [12, 15, 10, 18, 14, 8, 0, 0, 0, 0, 0, 0],
+                msw: [2, 3, 2, 4, 2, 1, 0, 0, 0, 0, 0, 0],
+                nearmiss: [1, 0, 2, 0, 0, 1, 0, 0, 0, 0, 0, 0]
+            },
+            logs: []
+        };
+
+        let state = JSON.parse(localStorage.getItem(storageKey)) || defaultData;
+
+        // === Theme ===
+        function applyTheme() {
+            const html = document.documentElement;
+            const icon = document.getElementById('themeIcon');
+            if (state.theme === 'dark') {
+                html.classList.add('dark'); icon.className = 'fas fa-sun fa-lg text-yellow-400';
+            } else {
+                html.classList.remove('dark'); icon.className = 'fas fa-moon fa-lg';
+            }
+            if(window.myChart) updateChartTheme();
+        }
+        function toggleTheme() { state.theme = state.theme === 'dark' ? 'light' : 'dark'; applyTheme(); saveState(); }
+        applyTheme();
+
+        // === Chart ===
+        const ctx = document.getElementById('trendChart').getContext('2d');
+        Chart.defaults.color = state.theme === 'dark' ? '#94a3b8' : '#64748b';
+        let myChart = new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+                datasets: [
+                    { label: 'HSE Observations', data: state.chart.obs, backgroundColor: '#3b82f6', borderRadius: 4 },
+                    { label: 'Near Misses', data: state.chart.nearmiss, backgroundColor: '#f59e0b', borderRadius: 4 },
+                    { label: 'MSW Walks', data: state.chart.msw, type: 'line', borderColor: '#14b8a6', tension: 0.4, pointRadius: 4, borderWidth: 3 }
+                ]
+            },
+            options: { 
+                responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } },
+                scales: { y: { grid: { color: 'rgba(150,150,150,0.1)' }, border: { display: false } }, x: { grid: { display: false }, border: { display: false } } }
+            }
+        });
+        function updateChartTheme() {
+            myChart.options.scales.y.grid.color = state.theme === 'dark' ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)';
+            myChart.update();
+        }
+
+        // === SPECIFIC GH2 EDIT ===
+        function editGH2() {
+            let val = prompt("Enter new GH2 Scorecard value (e.g., 0.82):", state.gh2Score);
+            if(val !== null && val.trim() !== '' && !isNaN(val)) {
+                state.gh2Score = Number(val);
+                addLog('GH2 Score Updated', `Score set to ${state.gh2Score}`, 'border-indigo-500');
+                updateUI();
+            }
+        }
+
+        // === UNIVERSAL LIST LOGIC ===
+        function toggleItem(type, id) {
+            const item = state.lists[type].find(t => t.id === id);
+            if(item) {
+                item.status = item.status === 0 ? 1 : 0;
+                addLog(`${type.toUpperCase()} Updated`, `Record marked as ${item.status === 1 ? 'Closed/Done' : 'Open'}`, 'border-slate-500');
+                updateUI();
+            }
+        }
+        function addItem(e, type) {
+            e.preventDefault();
+            const input = document.getElementById(`new-${type}`);
+            if(input.value.trim() !== '') {
+                state.lists[type].unshift({ id: Date.now(), text: input.value, status: 0 });
+                if (['obs', 'msw', 'nearmiss'].includes(type)) { state.chart[type][currentMonth]++; }
+                addLog(`New ${type.toUpperCase()}`, `Record added`, 'border-blue-500');
+                input.value = ''; updateUI();
+            }
+        }
+        function deleteItem(type, id, e) {
+            e.stopPropagation(); 
+            if(confirm("Delete this record?")) {
+                state.lists[type] = state.lists[type].filter(c => c.id !== id);
+                updateUI();
+            }
+        }
+
+        // === ENVIRONMENT & ZONES ===
+        function editEnv(type, title) {
+            let val = prompt(`Enter exact value for ${title}:`, state.env[type]);
+            if(val !== null && val.trim() !== '' && !isNaN(val)) {
+                state.env[type] = Number(val);
+                addLog('PM Data Edited', `${title} set to ${val}`, 'border-green-500');
+                updateUI();
+            }
+        }
+        function renameZone(id) {
+            const zone = state.zones.find(z => z.id === id);
+            let val = prompt("Enter new name for this zone:", zone.name);
+            if(val !== null && val.trim() !== '') { zone.name = val; updateUI(); }
+        }
+        function cycleZoneStatus(id) {
+            const zone = state.zones.find(z => z.id === id);
+            zone.status = (zone.status + 1) % 3;
+            addLog('Zone Updated', `${zone.name} status changed`, 'border-slate-500');
+            updateUI();
+        }
+
+        // === LOGS ===
+        function addCustomLog(e) {
+            e.preventDefault();
+            const input = document.getElementById('newLogText');
+            if(input.value.trim() !== '') {
+                addLog('Manual Entry', input.value, 'border-slate-500');
+                input.value = ''; updateUI();
+            }
+        }
+        function addLog(title, desc, color) {
+            const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            state.logs.unshift({ title, desc, time, color });
+            if (state.logs.length > 20) state.logs.pop();
+        }
+
+        // === RENDER UI ===
+        const zoneConfig = [
+            { class: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400', border: 'border-green-200 dark:border-green-800', icon: 'fa-check-circle', text: 'Safe' },
+            { class: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400', border: 'border-yellow-200 dark:border-yellow-800', icon: 'fa-exclamation-triangle', text: 'Warning' },
+            { class: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400', border: 'border-red-200 dark:border-red-800', icon: 'fa-times-circle', text: 'Danger' }
+        ];
+
+        const listConfigs = [
+            { type: 'obs', color: 'blue' }, { type: 'msw', color: 'teal' }, { type: 'ptwins', color: 'purple' },
+            { type: 'actions', color: 'red' }, { type: 'nearmiss', color: 'orange' }, { type: 'pssr', color: 'yellow' }
+        ];
+
+        function updateUI() {
+            document.getElementById('kpi-gh2').innerText = state.gh2Score;
+
+            const countObs = state.lists.obs.length;
+            const countMsw = state.lists.msw.length;
+            const countPtwins = state.lists.ptwins.length;
+            const countNear = state.lists.nearmiss.length;
+            const countActions = state.lists.actions.filter(c => c.status === 0).length;
+            const countPssr = state.lists.pssr.filter(p => p.status === 0).length;
+
+            document.getElementById('kpi-obs').innerText = countObs;
+            document.getElementById('kpi-msw').innerText = countMsw;
+            document.getElementById('kpi-ptwins').innerText = countPtwins;
+            document.getElementById('kpi-nearmiss').innerText = countNear;
+            document.getElementById('kpi-actions').innerText = countActions;
+
+            document.getElementById('count-obs').innerText = `${countObs} Total`;
+            document.getElementById('count-msw').innerText = `${countMsw} Total`;
+            document.getElementById('count-ptwins').innerText = `${countPtwins} Total`;
+            document.getElementById('count-actions').innerText = `${countActions} Pending`;
+            document.getElementById('count-nearmiss').innerText = `${countNear} Total`;
+            document.getElementById('count-pssr').innerText = `${countPssr} Open`;
+
+            listConfigs.forEach(conf => {
+                const container = document.getElementById(`list-${conf.type}`);
+                container.innerHTML = state.lists[conf.type].map(item => {
+                    const isClosed = item.status === 1;
+                    return `<div class="flex items-center justify-between p-2 rounded-lg border border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 task-item ${isClosed ? 'opacity-50' : `border-l-${conf.color}-400`} mb-1.5">
+                                <div class="flex items-center gap-2 cursor-pointer flex-1" onclick="toggleItem('${conf.type}', ${item.id})">
+                                    <i class="fas ${isClosed ? 'fa-check-circle text-green-500' : 'fa-circle text-slate-300'}"></i>
+                                    <span class="text-[11px] font-medium ${isClosed ? 'line-through text-slate-400' : 'dark:text-slate-200'}">${item.text}</span>
+                                </div>
+                                <i class="fas fa-trash text-slate-300 hover:text-red-500 cursor-pointer ml-2 transition text-xs" onclick="deleteItem('${conf.type}', ${item.id}, event)" title="Delete"></i>
+                            </div>`;
+                }).join('');
+            });
+
+            document.getElementById('env-pm').innerText = state.env.pm;
+            document.getElementById('env-manhours').innerText = state.env.manhours;
+
+            document.getElementById('zonesContainer').innerHTML = state.zones.map(z => {
+                const conf = zoneConfig[z.status];
+                return `<div class="flex justify-between items-center p-3 rounded-xl border ${conf.class} ${conf.border}">
+                            <span class="font-bold text-sm editable-text" onclick="renameZone('${z.id}')" title="Click to rename">${z.name}</span>
+                            <span class="text-xs font-black uppercase zone-status" onclick="cycleZoneStatus('${z.id}')" title="Click to change status"><i class="fas ${conf.icon} mr-1"></i>${conf.text}</span>
+                        </div>`;
+            }).join('');
+
+            document.getElementById('logContainer').innerHTML = state.logs.map(log => `
+                <div class="p-3 bg-slate-50 dark:bg-slate-800/50 rounded-lg border-l-4 ${log.color} border border-slate-100 dark:border-slate-700 text-xs log-entry">
+                    <div class="flex justify-between font-bold mb-1 dark:text-slate-200">
+                        <span>${log.title}</span><span class="text-slate-400 font-mono">${log.time}</span>
+                    </div>
+                    <span class="text-slate-500 dark:text-slate-400">${log.desc}</span>
+                </div>
+            `).join('');
+            
+            if(window.myChart && document.getElementById('app-content').style.display !== 'none') {
+                myChart.update(); 
+            }
+            saveState();
+        }
+
+        function saveState() { localStorage.setItem(storageKey, JSON.stringify(state)); }
+        function resetData() { if(confirm("Are you sure you want to delete ALL data?")) { localStorage.removeItem(storageKey); location.reload(); } }
+
+        updateUI();
+    </script>
+</body>
+</html>
